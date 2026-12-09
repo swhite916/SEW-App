@@ -260,7 +260,7 @@
 
       <!-- Global Loading Indicator -->
       <div id="loading-indicator" class="status-box loading-box" aria-live="polite">
-        Loading patient record, clinical observations, and medications...
+        Loading patient record and active medications...
       </div>
 
       <!-- Global Error Indicator -->
@@ -289,66 +289,20 @@
         </div>
       </section>
 
-      <!-- Recent Results Section -->
-      <section id="results-section" class="card" style="display: none;">
-        <h2 class="card-title">Recent Results</h2>
-        
-        <!-- Error message specific to observations fetch failure -->
-        <div id="observation-error" class="status-box error-box" style="display: none;" role="alert"></div>
-
-        <!-- Empty state message when patient has no observations -->
-        <div id="observation-empty-state" class="status-box empty-box" style="display: none;">
-          The sandbox patient has no matching observations.
-        </div>
-
-        <!-- Table displaying observations -->
-        <table id="observation-table" class="results-table" aria-label="Recent clinical observation results">
-          <thead>
-            <tr>
-              <th scope="col">Test Name</th>
-              <th scope="col">Result</th>
-              <th scope="col">Date</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td class="test-name">Height</td>
-              <td id="res-height-val" class="test-value">--</td>
-              <td id="res-height-date" class="test-date">--</td>
-            </tr>
-            <tr>
-              <td class="test-name">Blood pressure</td>
-              <td id="res-bp-val" class="test-value">--</td>
-              <td id="res-bp-date" class="test-date">--</td>
-            </tr>
-            <tr>
-              <td class="test-name">HDL</td>
-              <td id="res-hdl-val" class="test-value">--</td>
-              <td id="res-hdl-date" class="test-date">--</td>
-            </tr>
-            <tr>
-              <td class="test-name">LDL</td>
-              <td id="res-ldl-val" class="test-value">--</td>
-              <td id="res-ldl-date" class="test-date">--</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <!-- Medications Section -->
+      <!-- Active Medications Section -->
       <section id="medications-section" class="card" style="display: none;">
-        <h2 class="card-title">Medications</h2>
+        <h2 class="card-title">Active Medications</h2>
 
         <!-- Error message specific to medications fetch failure -->
         <div id="medication-error" class="status-box error-box" style="display: none;" role="alert"></div>
 
-        <!-- Empty state message when patient has no medications -->
+        <!-- Empty state message when patient has no active medications -->
         <div id="medication-empty-state" class="status-box empty-box" style="display: none;">
-          No medications recorded for this patient.
+          No active medications recorded for this patient.
         </div>
 
-        <!-- Table displaying medications and doses -->
-        <table id="medication-table" class="results-table" aria-label="Patient medications and doses" style="display: none;">
+        <!-- Table displaying active medications and doses -->
+        <table id="medication-table" class="results-table" aria-label="Patient active medications and doses" style="display: none;">
           <thead>
             <tr>
               <th scope="col">Medication</th>
@@ -367,7 +321,7 @@
 
   <script>
     // =========================================================================
-    // Plain-Language Commented Functions for SMART on FHIR Observation & Medication App
+    // Plain-Language Commented Functions for SMART on FHIR Active Medication App
     // =========================================================================
 
     /**
@@ -416,7 +370,7 @@
     /**
      * formatDate
      * Requests: Converts an ISO FHIR date/dateTime string into a localized format.
-     * Reads field: effectiveDateTime, authoredOn, or issued date strings.
+     * Reads field: authoredOn or issued date strings.
      * Student sees: Human-readable date string (e.g. "May 15, 2023") or "No date".
      */
     function formatDate(dateStr) {
@@ -424,152 +378,6 @@
       const d = new Date(dateStr);
       if (isNaN(d.getTime())) return dateStr;
       return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-    }
-
-    /**
-     * hasMatchingCode
-     * Requests: Checks if a FHIR Observation resource contains a specific LOINC code.
-     * Reads field: observation.code.coding[].code
-     * Student sees: True if the observation matches the target LOINC code.
-     */
-    function hasMatchingCode(obs, targetCode) {
-      if (!obs || !obs.code || !Array.isArray(obs.code.coding)) return false;
-      return obs.code.coding.some(c => c.code === targetCode);
-    }
-
-    /**
-     * getObsDateTimestamp
-     * Requests: Reads effective date or issued timestamp from an Observation resource.
-     * Reads field: observation.effectiveDateTime, observation.effectivePeriod.start, or observation.issued
-     * Student sees: A numeric timestamp used for sorting observations chronologically.
-     */
-    function getObsDateTimestamp(obs) {
-      if (!obs) return 0;
-      const dateStr = obs.effectiveDateTime || (obs.effectivePeriod && obs.effectivePeriod.start) || obs.issued;
-      return dateStr ? new Date(dateStr).getTime() : 0;
-    }
-
-    /**
-     * parseSingleObservation
-     * Requests: Filters observations for a given LOINC code (Height, HDL, or LDL) and picks the most recent result.
-     * Reads field: observation.valueQuantity.value, observation.valueQuantity.unit, and date fields.
-     * Student sees: An object containing formatted result string (e.g. "175 cm") and date, or "Not recorded".
-     */
-    function parseSingleObservation(observations, targetCode) {
-      const matching = observations.filter(obs => hasMatchingCode(obs, targetCode));
-      if (matching.length === 0) {
-        return { valueDisplay: "Not recorded", dateDisplay: "No date", found: false };
-      }
-      // Sort newest first
-      matching.sort((a, b) => getObsDateTimestamp(b) - getObsDateTimestamp(a));
-      const mostRecent = matching[0];
-
-      const q = mostRecent.valueQuantity;
-      if (!q || q.value === undefined || q.value === null) {
-        return {
-          valueDisplay: "Not recorded",
-          dateDisplay: formatDate(mostRecent.effectiveDateTime || mostRecent.issued),
-          found: true
-        };
-      }
-
-      const val = q.value;
-      const unit = q.unit || q.code || "";
-      const valueDisplay = unit ? `${val} ${unit}` : `${val}`;
-      const dateDisplay = formatDate(mostRecent.effectiveDateTime || mostRecent.issued);
-
-      return { valueDisplay, dateDisplay, found: true };
-    }
-
-    /**
-     * parseBloodPressureObservation
-     * Requests: Looks for a Blood Pressure panel (LOINC 85354-9) or separate Systolic (8480-6) and Diastolic (8462-4) observations.
-     * Reads field: Panel observation.component[].valueQuantity or separate Systolic/Diastolic valueQuantity fields.
-     * Student sees: Combined blood pressure reading (e.g. "120/80 mmHg") and effective date, or "Not recorded".
-     */
-    function parseBloodPressureObservation(observations) {
-      // 1. Prefer Blood Pressure Panel (LOINC 85354-9 or 55284-4)
-      const panels = observations.filter(obs => hasMatchingCode(obs, "85354-9") || hasMatchingCode(obs, "55284-4"));
-      if (panels.length > 0) {
-        panels.sort((a, b) => getObsDateTimestamp(b) - getObsDateTimestamp(a));
-        const panel = panels[0];
-        if (Array.isArray(panel.component)) {
-          let systolicVal = null;
-          let diastolicVal = null;
-          let unit = "";
-
-          panel.component.forEach(comp => {
-            if (comp.code && Array.isArray(comp.code.coding)) {
-              if (comp.code.coding.some(c => c.code === "8480-6")) {
-                if (comp.valueQuantity && comp.valueQuantity.value !== undefined) {
-                  systolicVal = comp.valueQuantity.value;
-                  unit = comp.valueQuantity.unit || comp.valueQuantity.code || unit;
-                }
-              }
-              if (comp.code.coding.some(c => c.code === "8462-4")) {
-                if (comp.valueQuantity && comp.valueQuantity.value !== undefined) {
-                  diastolicVal = comp.valueQuantity.value;
-                  unit = comp.valueQuantity.unit || comp.valueQuantity.code || unit;
-                }
-              }
-            }
-          });
-
-          if (systolicVal !== null && diastolicVal !== null) {
-            const unitStr = unit ? ` ${unit}` : "";
-            return {
-              valueDisplay: `${systolicVal}/${diastolicVal}${unitStr}`,
-              dateDisplay: formatDate(panel.effectiveDateTime || panel.issued),
-              found: true
-            };
-          }
-        }
-      }
-
-      // 2. Fallback: Search for separate Systolic (8480-6) and Diastolic (8462-4) observations
-      const sysObs = observations.filter(obs => hasMatchingCode(obs, "8480-6")).sort((a, b) => getObsDateTimestamp(b) - getObsDateTimestamp(a));
-      const diaObs = observations.filter(obs => hasMatchingCode(obs, "8462-4")).sort((a, b) => getObsDateTimestamp(b) - getObsDateTimestamp(a));
-
-      if (sysObs.length > 0 && diaObs.length > 0) {
-        const sys = sysObs[0];
-        const dia = diaObs[0];
-        const sysVal = sys.valueQuantity ? sys.valueQuantity.value : null;
-        const diaVal = dia.valueQuantity ? dia.valueQuantity.value : null;
-        const unit = (sys.valueQuantity && (sys.valueQuantity.unit || sys.valueQuantity.code)) || "mmHg";
-
-        if (sysVal !== null && diaVal !== null) {
-          const latestDate = Math.max(getObsDateTimestamp(sys), getObsDateTimestamp(dia));
-          return {
-            valueDisplay: `${sysVal}/${diaVal} ${unit}`,
-            dateDisplay: formatDate(latestDate > 0 ? new Date(latestDate).toISOString() : null),
-            found: true
-          };
-        }
-      }
-
-      return { valueDisplay: "Not recorded", dateDisplay: "No date", found: false };
-    }
-
-    /**
-     * fetchPatientObservations
-     * Requests: Query FHIR Observation endpoint for patient ID and requested LOINC codes.
-     * Reads field: Bundle 'entry' containing Observation resources matching Height, BP, HDL, and LDL.
-     * Student sees: Array of Observation resources returned from FHIR server.
-     */
-    function fetchPatientObservations(client) {
-      const patientId = client.patient.id;
-      // Target LOINC codes: Height (8302-2), BP panel (85354-9), Systolic (8480-6), Diastolic (8462-4), HDL (2085-9), LDL (13457-7)
-      const codes = "8302-2,85354-9,8480-6,8462-4,2085-9,13457-7";
-
-      return client.request(`Observation?patient=${encodeURIComponent(patientId)}&code=${codes}&_sort=-date`)
-        .then(bundle => {
-          if (!bundle) return [];
-          if (Array.isArray(bundle)) return bundle;
-          if (bundle.entry && Array.isArray(bundle.entry)) {
-            return bundle.entry.map(e => e.resource).filter(r => r && r.resourceType === "Observation");
-          }
-          return [];
-        });
     }
 
     /**
@@ -695,13 +503,13 @@
 
     /**
      * fetchPatientMedications
-     * Requests: Queries FHIR MedicationRequest endpoint for the patient, including linked Medication resources.
-     * Reads field: Bundle 'entry' containing MedicationRequest and included Medication resources.
-     * Student sees: Array of normalized medication objects ({ name, dose, status, dateDisplay, timestamp }).
+     * Requests: Queries FHIR MedicationRequest endpoint for active medications, including linked Medication resources.
+     * Reads field: Bundle 'entry' containing active MedicationRequest and included Medication resources.
+     * Student sees: Array of normalized active medication objects ({ name, dose, status, dateDisplay, timestamp }).
      */
     function fetchPatientMedications(client) {
       const patientId = client.patient.id;
-      const query = `MedicationRequest?patient=${encodeURIComponent(patientId)}&_include=MedicationRequest:medication&_sort=-authoredon`;
+      const query = `MedicationRequest?patient=${encodeURIComponent(patientId)}&status=active&_include=MedicationRequest:medication&_sort=-authoredon`;
 
       return client.request(query)
         .then(bundle => {
@@ -716,7 +524,10 @@
             if (resource.resourceType === "Medication" && resource.id) {
               medicationMap[resource.id] = resource;
               medicationMap[`Medication/${resource.id}`] = resource;
-            } else if (resource.resourceType === "MedicationRequest") {
+            } else if (
+              resource.resourceType === "MedicationRequest" &&
+              (resource.status || "").toLowerCase() === "active"
+            ) {
               requests.push(resource);
             }
           });
@@ -724,7 +535,7 @@
           const medications = requests.map(medReq => ({
             name: getMedicationName(medReq, medicationMap),
             dose: getMedicationDose(medReq),
-            status: medReq.status || "unknown",
+            status: medReq.status || "active",
             dateDisplay: formatDate(medReq.authoredOn),
             timestamp: medReq.authoredOn ? new Date(medReq.authoredOn).getTime() : 0
           }));
@@ -736,8 +547,8 @@
 
     /**
      * renderMedications
-     * Requests: Populates the Medications table or displays the empty state when no medications exist.
-     * Reads field: Array of normalized medication objects from fetchPatientMedications.
+     * Requests: Populates the Active Medications table or displays the empty state when no active medications exist.
+     * Reads field: Array of normalized active medication objects from fetchPatientMedications.
      * Student sees: Table rows listing Medication, Dose, Status, and Date.
      */
     function renderMedications(medications) {
@@ -769,7 +580,7 @@
 
         const statusCell = document.createElement("td");
         const badge = document.createElement("span");
-        badge.className = "status-badge" + (med.status.toLowerCase() === "active" ? " status-badge--active" : "");
+        badge.className = "status-badge status-badge--active";
         badge.textContent = med.status;
         statusCell.appendChild(badge);
 
@@ -794,7 +605,6 @@
     const loadingIndicator = document.getElementById("loading-indicator");
     const globalError = document.getElementById("global-error");
     const identitySection = document.getElementById("identity-section");
-    const resultsSection = document.getElementById("results-section");
     const medicationsSection = document.getElementById("medications-section");
 
     // Initialize SMART on FHIR Client
@@ -827,65 +637,20 @@
             // Display Identity Section
             identitySection.style.display = "block";
 
-            // 2. Fetch Patient Observation & Medication Resources in parallel
-            const obsPromise = fetchPatientObservations(client)
-              .then(observations => {
-                resultsSection.style.display = "block";
-
-                const heightData = parseSingleObservation(observations, "8302-2");
-                const bpData = parseBloodPressureObservation(observations);
-                const hdlData = parseSingleObservation(observations, "2085-9");
-                const ldlData = parseSingleObservation(observations, "13457-7");
-
-                const totalFound = (heightData.found ? 1 : 0) + (bpData.found ? 1 : 0) + (hdlData.found ? 1 : 0) + (ldlData.found ? 1 : 0);
-
-                if (observations.length === 0 || totalFound === 0) {
-                  // Show empty state message when sandbox patient has no matching observations
-                  document.getElementById("observation-empty-state").style.display = "block";
-                }
-
-                // Populate UI Table Rows
-                document.getElementById("res-height-val").textContent = heightData.valueDisplay;
-                document.getElementById("res-height-date").textContent = heightData.dateDisplay;
-
-                document.getElementById("res-bp-val").textContent = bpData.valueDisplay;
-                document.getElementById("res-bp-date").textContent = bpData.dateDisplay;
-
-                document.getElementById("res-hdl-val").textContent = hdlData.valueDisplay;
-                document.getElementById("res-hdl-date").textContent = hdlData.dateDisplay;
-
-                document.getElementById("res-ldl-val").textContent = ldlData.valueDisplay;
-                document.getElementById("res-ldl-date").textContent = ldlData.dateDisplay;
-              })
-              .catch(obsError => {
-                // If observation fetch fails, display plain-language error while preserving patient identity
-                resultsSection.style.display = "block";
-                const obsErrDiv = document.getElementById("observation-error");
-                obsErrDiv.style.display = "block";
-                obsErrDiv.textContent = `Unable to load recent observation results: ${obsError.message || "Observation search failed"}`;
-                
-                // Still show table shell with 'Not recorded' fallbacks
-                document.getElementById("res-height-val").textContent = "Not recorded";
-                document.getElementById("res-bp-val").textContent = "Not recorded";
-                document.getElementById("res-hdl-val").textContent = "Not recorded";
-                document.getElementById("res-ldl-val").textContent = "Not recorded";
-              });
-
-            const medPromise = fetchPatientMedications(client)
+            // 2. Fetch Active Medication Resources
+            return fetchPatientMedications(client)
               .then(medications => {
+                loadingIndicator.style.display = "none";
                 medicationsSection.style.display = "block";
                 renderMedications(medications);
               })
               .catch(medError => {
+                loadingIndicator.style.display = "none";
                 medicationsSection.style.display = "block";
                 const medErrDiv = document.getElementById("medication-error");
                 medErrDiv.style.display = "block";
-                medErrDiv.textContent = `Unable to load medications: ${medError.message || "Medication search failed"}`;
+                medErrDiv.textContent = `Unable to load active medications: ${medError.message || "Medication search failed"}`;
               });
-
-            return Promise.allSettled([obsPromise, medPromise]).then(() => {
-              loadingIndicator.style.display = "none";
-            });
           })
           .catch(patientError => {
             loadingIndicator.style.display = "none";
